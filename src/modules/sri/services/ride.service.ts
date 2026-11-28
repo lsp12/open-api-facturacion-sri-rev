@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { PdfService } from '../../pdf/pdf.service';
-import { TemplateService } from '../../template/template.service';
+import { RidePdfService } from './ride-pdf.service';
+import { XmlStorageService } from './xml-storage.service';
 import { SriRepositoryService } from './sri-repository.service';
 import { TIPO_COMPROBANTE_DESCRIPCIONES } from '../constants';
 import { Ambiente, TipoEmision, TipoIdentificacion } from '../constants/sri.enums';
@@ -11,11 +11,9 @@ type AnyRecord = Record<string, any>;
 @Injectable()
 export class RideService {
   private readonly logger = new Logger(RideService.name);
-  private static readonly RIDE_TEMPLATE_ID = 'ride';
-
   constructor(
-    private readonly pdfService: PdfService,
-    private readonly templateService: TemplateService,
+    private readonly ridePdf: RidePdfService,
+    private readonly xmlStorage: XmlStorageService,
     private readonly repository: SriRepositoryService,
   ) {}
 
@@ -53,14 +51,32 @@ export class RideService {
       infoAdicional,
     );
 
-    const templatePath = this.templateService.findTemplate(
-      RideService.RIDE_TEMPLATE_ID,
-    );
+    rideData.leyendaRimpe = await this.leyendaRimpe(comprobante);
 
-    return this.pdfService.generatePDF(
-      rideData as AnyRecord,
-      templatePath,
-    );
+    return this.ridePdf.render(rideData);
+  }
+
+  /**
+   * La BD solo guarda si el emisor es RIMPE (boolean); la leyenda exacta (emprendedor o
+   * negocio popular) viaja en el XML autorizado, así que se lee de ahí. Si no está
+   * disponible se usa la leyenda genérica.
+   */
+  private async leyendaRimpe(comprobante: AnyRecord): Promise<string> {
+    const esRimpe =
+      comprobante.contribuyente_rimpe === true ||
+      comprobante.contribuyente_rimpe === 'true';
+    if (!esRimpe) return '';
+    try {
+      const ruta = await this.repository.findXmlAutorizado(comprobante.id);
+      if (ruta) {
+        const xml = this.xmlStorage.readXml(ruta) ?? '';
+        const m = xml.match(/<contribuyenteRimpe>([^<]+)<\/contribuyenteRimpe>/);
+        if (m) return m[1].trim();
+      }
+    } catch {
+      // se usa la leyenda por defecto
+    }
+    return 'CONTRIBUYENTE RÉGIMEN RIMPE';
   }
 
   /**
@@ -153,6 +169,15 @@ export class RideService {
       receptorEmail: comprobante.receptor_email || '',
       receptorTelefono: comprobante.receptor_telefono || '',
 
+      // Documento que se modifica (notas de crédito / débito)
+      docModificadoTipoDescripcion:
+        TIPO_COMPROBANTE_DESCRIPCIONES[comprobante.doc_modificado_tipo] ||
+        comprobante.doc_modificado_tipo ||
+        '',
+      docModificadoNumero: comprobante.doc_modificado_numero || '',
+      docModificadoFechaFormato: this.formatFecha(comprobante.doc_modificado_fecha).split(' ')[0],
+      motivo: comprobante.motivo || '',
+
       // Totales
       subtotalFormato: this.formatMoneda(subtotal, moneda),
       totalDescuentoFormato: this.formatMoneda(totalDescuento, moneda),
@@ -176,7 +201,7 @@ export class RideService {
           moneda,
         ),
         subtotalFormato: this.formatMoneda(
-          parseFloat(d.precio_total_sin_impuesto) || 0,
+          parseFloat(d.subtotal ?? d.precio_total_sin_impuesto) || 0,
           moneda,
         ),
         impuestos: impuestosByDetalle[d.id] || [],

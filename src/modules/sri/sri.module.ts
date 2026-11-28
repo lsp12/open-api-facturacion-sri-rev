@@ -26,6 +26,8 @@ import { PdfModule } from '../pdf/pdf.module';
 import { TemplateModule } from '../template/template.module';
 import { SriEmisionProcessor } from './processors/sri-emision.processor';
 import { RideService } from './services/ride.service';
+import { RidePdfService } from './services/ride-pdf.service';
+import { isRedisEnabled } from '../../common/utils/redis-flag';
 
 @Module({
   imports: [
@@ -33,7 +35,8 @@ import { RideService } from './services/ride.service';
     EmisoresModule,
     PdfModule,
     TemplateModule,
-    BullModule.registerQueue({ name: 'sri-emision' }),
+    // Cola de emisión asíncrona: requiere Redis (si REDIS_ENABLED=false la emisión es siempre síncrona)
+    ...(isRedisEnabled() ? [BullModule.registerQueue({ name: 'sri-emision' })] : []),
   ],
   controllers: [SriController, CatalogosController],
   providers: [
@@ -53,8 +56,9 @@ import { RideService } from './services/ride.service';
     SriSoapClient,
     IdentificacionValidatorService,
     CatalogoValidatorService,
-    SriEmisionProcessor,
+    ...(isRedisEnabled() ? [SriEmisionProcessor] : []),
     RideService,
+    RidePdfService,
   ],
   exports: [
     SriService,
