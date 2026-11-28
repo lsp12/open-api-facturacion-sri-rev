@@ -8,6 +8,7 @@ import { DatabaseModule } from '../../database/database.module';
 import { DatabaseHealthIndicator } from './database.health';
 import { RedisHealthIndicator } from './redis.health';
 import { SriHealthIndicator } from './sri.health';
+import { isRedisEnabled } from '../../common/utils/redis-flag';
 
 @Module({
   imports: [TerminusModule, TemplateModule, DatabaseModule, ConfigModule],
@@ -15,7 +16,8 @@ import { SriHealthIndicator } from './sri.health';
   providers: [
     StatusService,
     DatabaseHealthIndicator,
-    RedisHealthIndicator,
+    // Solo se chequea Redis si está habilitado (REDIS_ENABLED)
+    ...(isRedisEnabled() ? [RedisHealthIndicator] : []),
     SriHealthIndicator,
   ],
 })

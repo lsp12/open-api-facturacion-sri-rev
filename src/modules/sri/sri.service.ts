@@ -1,4 +1,4 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, Optional } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { extractRucFromClaveAcceso } from './utils/clave-acceso.utils';
@@ -38,6 +38,25 @@ import { TIPO_COMPROBANTE_DESCRIPCIONES } from './constants';
 @Injectable()
 export class SriService {
   private readonly logger = new Logger(SriService.name);
+  private avisoSinColaEmitido = false;
+
+  /**
+   * ¿Se debe usar la cola asíncrona? Solo si SRI_EMISION_ASYNC='true' Y hay cola disponible
+   * (requiere Redis). Sin Redis se emite siempre en modo síncrono.
+   */
+  private usarColaAsincrona(): boolean {
+    if (this.configService.get<string>('SRI_EMISION_ASYNC') !== 'true') return false;
+    if (!this.emisionQueue) {
+      if (!this.avisoSinColaEmitido) {
+        this.logger.warn(
+          'SRI_EMISION_ASYNC=true pero Redis está deshabilitado (REDIS_ENABLED=false): se emite en modo síncrono.',
+        );
+        this.avisoSinColaEmitido = true;
+      }
+      return false;
+    }
+    return true;
+  }
 
   constructor(
     private readonly sriSoapClient: SriSoapClient,
@@ -52,7 +71,8 @@ export class SriService {
     private readonly configService: ConfigService,
     private readonly xmlBuilder: XmlBuilderService,
     private readonly db: DatabaseService,
-    @InjectQueue('sri-emision') private readonly emisionQueue: Queue,
+    // Opcional: no existe cuando REDIS_ENABLED=false (ver common/utils/redis-flag.ts)
+    @Optional() @InjectQueue('sri-emision') private readonly emisionQueue?: Queue,
   ) {}
 
   // ==========================================
@@ -74,11 +94,11 @@ export class SriService {
    */
 
   async emitirFactura(dto: CreateFacturaDto): Promise<EmisionEncoladaResponseDto | FacturaResponseDto> {
-    const isAsync = this.configService.get<string>('SRI_EMISION_ASYNC') === 'true';
+    const isAsync = this.usarColaAsincrona();
     if (!isAsync) {
       return this.facturaService.emitirFactura(dto);
     }
-    const job = await this.emisionQueue.add('emision', { tipo: 'FACTURA', dto });
+    const job = await this.emisionQueue!.add('emision', { tipo: 'FACTURA', dto });
     this.logger.log(`Factura encolada con Job ID: ${job.id}`);
     return {
       mensaje: 'Factura encolada para emisión asíncrona',
@@ -106,11 +126,11 @@ export class SriService {
   async emitirNotaCredito(
     dto: CreateNotaCreditoDto,
   ): Promise<EmisionEncoladaResponseDto | NotaCreditoResponseDto> {
-    const isAsync = this.configService.get<string>('SRI_EMISION_ASYNC') === 'true';
+    const isAsync = this.usarColaAsincrona();
     if (!isAsync) {
       return this.notaCreditoService.emitirNotaCredito(dto);
     }
-    const job = await this.emisionQueue.add('emision', { tipo: 'NOTA_CREDITO', dto });
+    const job = await this.emisionQueue!.add('emision', { tipo: 'NOTA_CREDITO', dto });
     this.logger.log(`Nota de crédito encolada con Job ID: ${job.id}`);
     return {
       mensaje: 'Nota de crédito encolada para emisión asíncrona',
@@ -126,11 +146,11 @@ export class SriService {
   async emitirNotaDebito(
     dto: CreateNotaDebitoDto,
   ): Promise<EmisionEncoladaResponseDto | NotaDebitoResponseDto> {
-    const isAsync = this.configService.get<string>('SRI_EMISION_ASYNC') === 'true';
+    const isAsync = this.usarColaAsincrona();
     if (!isAsync) {
       return this.notaDebitoService.emitirNotaDebito(dto);
     }
-    const job = await this.emisionQueue.add('emision', { tipo: 'NOTA_DEBITO', dto });
+    const job = await this.emisionQueue!.add('emision', { tipo: 'NOTA_DEBITO', dto });
     this.logger.log(`Nota de débito encolada con Job ID: ${job.id}`);
     return {
       mensaje: 'Nota de débito encolada para emisión asíncrona',
@@ -146,11 +166,11 @@ export class SriService {
   async emitirRetencion(
     dto: CreateRetencionDto,
   ): Promise<EmisionEncoladaResponseDto | RetencionResponseDto> {
-    const isAsync = this.configService.get<string>('SRI_EMISION_ASYNC') === 'true';
+    const isAsync = this.usarColaAsincrona();
     if (!isAsync) {
       return this.retencionService.emitirRetencion(dto);
     }
-    const job = await this.emisionQueue.add('emision', { tipo: 'RETENCION', dto });
+    const job = await this.emisionQueue!.add('emision', { tipo: 'RETENCION', dto });
     this.logger.log(`Retención encolada con Job ID: ${job.id}`);
     return {
       mensaje: 'Retención encolada para emisión asíncrona',
@@ -166,11 +186,11 @@ export class SriService {
   async emitirGuiaRemision(
     dto: CreateGuiaRemisionDto,
   ): Promise<EmisionEncoladaResponseDto | GuiaRemisionResponseDto> {
-    const isAsync = this.configService.get<string>('SRI_EMISION_ASYNC') === 'true';
+    const isAsync = this.usarColaAsincrona();
     if (!isAsync) {
       return this.guiaRemisionService.emitirGuiaRemision(dto);
     }
-    const job = await this.emisionQueue.add('emision', { tipo: 'GUIA_REMISION', dto });
+    const job = await this.emisionQueue!.add('emision', { tipo: 'GUIA_REMISION', dto });
     this.logger.log(`Guía de remisión encolada con Job ID: ${job.id}`);
     return {
       mensaje: 'Guía de remisión encolada para emisión asíncrona',

@@ -1,4 +1,4 @@
-import { Controller, Get, Redirect } from '@nestjs/common';
+import { Controller, Get, Inject, Optional, Redirect } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { StatusService } from './status.service';
@@ -21,7 +21,8 @@ export class StatusController {
     private readonly health: HealthCheckService,
     private readonly db: DatabaseHealthIndicator,
     private readonly memory: MemoryHealthIndicator,
-    private readonly redis: RedisHealthIndicator,
+    // Token explícito: con el tipo `| undefined` TypeScript emitiría `Object` y Nest no podría resolverlo
+    @Optional() @Inject(RedisHealthIndicator) private readonly redis: RedisHealthIndicator | undefined,
     private readonly sri: SriHealthIndicator,
     private readonly configService: ConfigService,
   ) {}
@@ -48,7 +49,8 @@ export class StatusController {
     // Health checks reales
     const healthCheck = await this.health.check([
       () => this.db.isHealthy('database'),
-      () => this.redis.isHealthy('redis'),
+      // Redis solo aparece en el chequeo si está habilitado
+      ...(this.redis ? [() => this.redis!.isHealthy('redis')] : []),
       () => this.memory.checkHeap('memory_heap', heapMb * 1024 * 1024),
       () => this.memory.checkRSS('memory_rss',  rssMb  * 1024 * 1024),
       () => this.sri.isHealthy('sri_soap'),

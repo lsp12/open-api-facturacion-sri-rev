@@ -2,6 +2,7 @@ import { Module, Global } from '@nestjs/common';
 import { CacheModule } from '@nestjs/cache-manager';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { redisStore } from 'cache-manager-ioredis-yet';
+import { isRedisEnabled } from '../utils/redis-flag';
 
 /**
  * Módulo de caché distribuido con Redis.
@@ -17,6 +18,11 @@ import { redisStore } from 'cache-manager-ioredis-yet';
       inject: [ConfigService],
       isGlobal: true,
       useFactory: async (configService: ConfigService) => {
+        // Sin Redis: store en memoria del proceso (por defecto de cache-manager). Válido con una sola instancia.
+        if (!isRedisEnabled()) {
+          return { ttl: configService.get<number>('CACHE_TTL_SECONDS', 300) * 1000 };
+        }
+
         const redisHost = configService.getOrThrow<string>('redis.host');
         const redisPort = configService.getOrThrow<number>('redis.port');
         const redisPassword = configService.get<string>('redis.password') || undefined;

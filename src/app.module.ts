@@ -13,6 +13,7 @@ import { AuditModule } from './common/services/audit.module';
 import { AuditInterceptor } from './common/interceptors/audit.interceptor';
 import { QueueModule } from './common/queues/queue.module';
 import { RedisCacheModule } from './common/cache/redis-cache.module';
+import { isRedisEnabled } from './common/utils/redis-flag';
 
 // Database Module
 import { DatabaseModule } from './database';
@@ -95,7 +96,8 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
     // Common Services
     EncryptionModule,
     AuditModule,
-    QueueModule,
+    // Colas BullMQ: solo si Redis está habilitado (REDIS_ENABLED, por defecto true)
+    ...(isRedisEnabled() ? [QueueModule] : []),
     RedisCacheModule,
 
     // Database Module

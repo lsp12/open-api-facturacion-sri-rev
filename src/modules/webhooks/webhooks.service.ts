@@ -3,6 +3,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -15,7 +16,7 @@ import {
   WebhookLogResponseDto,
   WebhookEvent,
 } from './dto';
-import { WebhookJobData } from './webhook.processor';
+import { WebhookJobData, WebhookSender } from './webhook-sender';
 
 @Injectable()
 export class WebhooksService {
@@ -23,8 +24,35 @@ export class WebhooksService {
 
   constructor(
     private readonly db: DatabaseService,
-    @InjectQueue('webhook-dispatch') private readonly webhookQueue: Queue,
+    // Opcional: no existe cuando REDIS_ENABLED=false (ver common/utils/redis-flag.ts)
+    @Optional() @InjectQueue('webhook-dispatch') private readonly webhookQueue?: Queue,
   ) {}
+
+  private sender?: WebhookSender;
+
+  /**
+   * Sin Redis no hay cola: los reintentos se hacen dentro del proceso con el mismo backoff
+   * exponencial que BullMQ (3 s, 6 s, 12 s…). Limitación: si el servicio se reinicia, los
+   * reintentos pendientes se pierden (el historial de intentos sí queda en webhook_logs).
+   */
+  private despacharEnProceso(jobData: WebhookJobData, maxAttempts: number): void {
+    this.sender ??= new WebhookSender(this.db);
+    const sender = this.sender;
+    const intentar = async (intento: number): Promise<void> => {
+      try {
+        await sender.send(jobData, intento);
+      } catch {
+        if (intento >= maxAttempts) {
+          this.logger.error(`Webhook ${jobData.evento} → ${jobData.url} agotó ${maxAttempts} intentos`);
+          return;
+        }
+        const espera = 3000 * Math.pow(2, intento - 1);
+        const timer = setTimeout(() => void intentar(intento + 1), espera);
+        timer.unref?.();
+      }
+    };
+    void intentar(1);
+  }
 
   // =====================
   // Event Listeners
@@ -330,11 +358,18 @@ export class WebhooksService {
         payload,
       };
 
+      const maxAttempts = (config.reintentos_max as number) || 5;
+
+      if (!this.webhookQueue) {
+        this.despacharEnProceso(jobData, maxAttempts);
+        continue;
+      }
+
       await this.webhookQueue.add(
         `webhook-${evento}`,
         jobData,
         {
-          attempts: (config.reintentos_max as number) || 5,
+          attempts: maxAttempts,
           backoff: {
             type: 'exponential',
             delay: 3000,
