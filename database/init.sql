@@ -24,6 +24,11 @@ SET row_security = off;
 
 CREATE SCHEMA IF NOT EXISTS public;
 
+-- Las tablas usan extensions.uuid_generate_v4() (convención de Supabase). En un Postgres
+-- estándar ese esquema no existe, así que se crea aquí junto con la extensión uuid-ossp.
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
+
 
 --
 -- Name: SCHEMA public; Type: COMMENT; Schema: -; Owner: -
