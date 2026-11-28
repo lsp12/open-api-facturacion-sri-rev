@@ -40,6 +40,7 @@ describe('AuthController', () => {
             refreshToken: jest.fn(),
             register: jest.fn(),
             changePassword: jest.fn(),
+            getProfile: jest.fn(),
           },
         },
       ],
@@ -131,27 +132,48 @@ describe('AuthController', () => {
   });
 
   describe('GET /auth/me', () => {
-    it('debe retornar los datos del usuario autenticado', () => {
-      const result = controller.getProfile(mockUser);
+    it('debe retornar los datos del usuario autenticado (desde la BD)', async () => {
+      authService.getProfile.mockResolvedValueOnce({
+        id: mockUser.sub,
+        email: mockUser.email,
+        rol: mockUser.rol,
+        tenantId: mockUser.tenantId,
+        tenantNombre: null,
+        activo: true,
+      });
 
+      const result = await controller.getProfile(mockUser);
+
+      expect(authService.getProfile).toHaveBeenCalledWith(mockUser.sub);
       expect(result).toEqual({
         id: mockUser.sub,
         email: mockUser.email,
         rol: mockUser.rol,
         tenantId: mockUser.tenantId,
+        tenantNombre: null,
+        activo: true,
       });
     });
 
-    it('debe retornar el id desde sub del payload', () => {
+    it('debe consultar el perfil usando el id (sub) del payload', async () => {
       const userWithTenant: JwtPayload = {
         ...mockUser,
         sub: 'tenant-user-uuid',
         tenantId: 'tenant-abc',
         rol: UserRole.ADMIN,
       };
+      authService.getProfile.mockResolvedValueOnce({
+        id: 'tenant-user-uuid',
+        email: userWithTenant.email,
+        rol: UserRole.ADMIN,
+        tenantId: 'tenant-abc',
+        tenantNombre: 'Tenant ABC',
+        activo: true,
+      });
 
-      const result = controller.getProfile(userWithTenant);
+      const result = await controller.getProfile(userWithTenant);
 
+      expect(authService.getProfile).toHaveBeenCalledWith('tenant-user-uuid');
       expect(result.id).toBe('tenant-user-uuid');
       expect(result.tenantId).toBe('tenant-abc');
       expect(result.rol).toBe(UserRole.ADMIN);

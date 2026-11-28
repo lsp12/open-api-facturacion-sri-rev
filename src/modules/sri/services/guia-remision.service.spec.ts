@@ -145,6 +145,7 @@ describe('GuiaRemisionService — Emisión', () => {
             validarIdentificacion: jest.fn(),
             validarTipoIdentificacionCatalogo: jest.fn().mockResolvedValue(undefined),
             getDefaultAmbiente: jest.fn().mockReturnValue(Ambiente.PRUEBAS),
+            injectProveedorRucInfoAdicional: jest.fn().mockImplementation(async (info) => info),
           },
         },
         {

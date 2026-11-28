@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { SriController } from './sri.controller';
 import { SriService } from './sri.service';
 import { EmisoresService } from '../emisores/emisores.service';
+import { RideService } from './services/ride.service';
 import { JwtPayload, UserRole } from '../auth/dto/auth.dto';
 import { CreateFacturaDto } from './dto';
 import { TipoIdentificacion, FormaPago } from './constants';
@@ -85,6 +86,10 @@ describe('SriController — Emisión Factura', () => {
             verificarEnSri: jest.fn(),
             sincronizarConSri: jest.fn(),
           },
+        },
+        {
+          provide: RideService,
+          useValue: { generarRide: jest.fn() },
         },
         {
           provide: EmisoresService,
