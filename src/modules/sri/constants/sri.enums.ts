@@ -75,3 +75,15 @@ export enum FormaPago {
   OTROS_CON_SISTEMA_FINANCIERO = '20',
   ENDOSO_TITULOS = '21',
 }
+
+/**
+ * Leyendas válidas del campo <contribuyenteRimpe> de infoTributaria (ficha técnica del SRI).
+ * - Emprendedores y demás: 'CONTRIBUYENTE RÉGIMEN RIMPE'
+ * - Negocios populares:    'CONTRIBUYENTE NEGOCIO POPULAR - RÉGIMEN RIMPE'
+ */
+export const CONTRIBUYENTE_RIMPE_LEYENDAS = [
+  'CONTRIBUYENTE RÉGIMEN RIMPE',
+  'CONTRIBUYENTE NEGOCIO POPULAR - RÉGIMEN RIMPE',
+] as const;
+
+export type ContribuyenteRimpeLeyenda = (typeof CONTRIBUYENTE_RIMPE_LEYENDAS)[number];

@@ -197,9 +197,15 @@ export class CertificateController {
     schema: {
       type: 'object',
       properties: {
-        cert: { type: 'string', format: 'binary' },
-        password: { type: 'string' },
+        cert: { type: 'string', format: 'binary', description: 'Archivo .p12 (firma electrónica)' },
+        password: { type: 'string', description: 'Contraseña del archivo .p12' },
+        ruc: {
+          type: 'string',
+          example: '0924383631001',
+          description: 'RUC (13 dígitos) de un emisor que YA exista: el certificado se vincula a él',
+        },
       },
+      required: ['cert', 'password', 'ruc'],
     },
   })
   @ApiResponse({ status: 201, description: 'Certificado subido y validado' })

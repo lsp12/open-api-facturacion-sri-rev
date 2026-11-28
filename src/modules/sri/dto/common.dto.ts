@@ -1,5 +1,6 @@
 import {
   IsEnum,
+  IsIn,
   IsString,
   IsOptional,
   IsNumber,
@@ -12,7 +13,8 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { TipoIdentificacion, FormaPago } from '../constants';
+import { TipoIdentificacion, FormaPago, CONTRIBUYENTE_RIMPE_LEYENDAS } from '../constants';
+import type { ContribuyenteRimpeLeyenda } from '../constants';
 
 export class EmisorDto {
   @ApiProperty({ description: 'RUC del emisor (13 dígitos)' })
@@ -70,10 +72,13 @@ export class EmisorDto {
   @IsString()
   agenteRetencion?: string;
 
-  @ApiPropertyOptional({ description: 'Régimen RIMPE' })
+  @ApiPropertyOptional({
+    description: 'Leyenda del régimen RIMPE (según corresponda: emprendedor o negocio popular)',
+    enum: CONTRIBUYENTE_RIMPE_LEYENDAS,
+  })
   @IsOptional()
-  @IsEnum(['CONTRIBUYENTE RÉGIMEN RIMPE'])
-  contribuyenteRimpe?: 'CONTRIBUYENTE RÉGIMEN RIMPE';
+  @IsIn([...CONTRIBUYENTE_RIMPE_LEYENDAS])
+  contribuyenteRimpe?: ContribuyenteRimpeLeyenda;
 }
 
 export class CompradorDto {

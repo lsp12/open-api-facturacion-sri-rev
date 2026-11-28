@@ -276,6 +276,15 @@ describe('XmlBuilderService', () => {
       expect(xml).toContain('<contribuyenteRimpe>CONTRIBUYENTE RÉGIMEN RIMPE</contribuyenteRimpe>');
     });
 
+    it('debe escribir la leyenda de NEGOCIO POPULAR tal cual la define el SRI', () => {
+      const factura = createFactura();
+      factura.infoTributaria.contribuyenteRimpe = 'CONTRIBUYENTE NEGOCIO POPULAR - RÉGIMEN RIMPE';
+      const xml = service.buildFactura(factura);
+      expect(xml).toContain(
+        '<contribuyenteRimpe>CONTRIBUYENTE NEGOCIO POPULAR - RÉGIMEN RIMPE</contribuyenteRimpe>',
+      );
+    });
+
     it('debe incluir infoFactura con campos obligatorios', () => {
       const xml = service.buildFactura(createFactura());
       expect(xml).toContain('<fechaEmision>07/02/2026</fechaEmision>');
