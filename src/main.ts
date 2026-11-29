@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { STORAGE_PATHS } from './common/utils/storage-paths';
+import { isOriginAllowed, parseBoolEnv } from './common/utils/cors-origin';
 
 /**
  * Detect which environment file is being used
@@ -41,16 +42,11 @@ async function bootstrap() {
   );
   const allowedOrigins = allowedOriginsStr.split(',').map((o) => o.trim());
 
+  const allowNoOrigin = parseBoolEnv(process.env.CORS_ALLOW_NO_ORIGIN);
   app.enableCors({
     origin: (origin, callback) => {
-      if (!origin) {
-        if (nodeEnv === 'production') {
-          return callback(new Error('CORS: Origin requerido en producción'));
-        }
-        return callback(null, true);
-      }
-      if (allowedOrigins.includes(origin)) return callback(null, true);
-      callback(new Error('CORS: Origen no permitido'));
+      const r = isOriginAllowed(origin, { allowedOrigins, nodeEnv, allowNoOrigin });
+      return r.ok ? callback(null, true) : callback(new Error(r.reason));
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Tenant-ID', 'X-Output-Format'],
