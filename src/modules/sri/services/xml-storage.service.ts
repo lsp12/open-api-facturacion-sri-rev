@@ -133,7 +133,7 @@ export class XmlStorageService implements OnModuleInit {
    * Reads an XML file by its relative path
    */
   readXml(relativePath: string): string | null {
-    const fullPath = join(this.baseDir, relativePath);
+    const fullPath = this.getFullPath(relativePath);
     if (existsSync(fullPath)) {
       return readFileSync(fullPath, 'utf-8');
     }
@@ -144,6 +144,8 @@ export class XmlStorageService implements OnModuleInit {
    * Gets the full path for downloading
    */
   getFullPath(relativePath: string): string {
-    return join(this.baseDir, relativePath);
+    // Las rutas se guardaron en la BD con el separador del SO donde se emitió (Windows usa barra invertida).
+    // Se normalizan a "/" para que también resuelvan en Linux/Docker.
+    return join(this.baseDir, relativePath.replace(/\\/g, '/'));
   }
 }
