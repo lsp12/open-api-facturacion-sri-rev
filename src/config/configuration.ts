@@ -9,7 +9,8 @@ export default () => ({
   publicUrl: requireEnv('PUBLIC_URL'),
 
   // Carbone API Configuration (REQUIRED)
-  carboneApi: requireEnv('CARBONE_API'),
+  // Opcional: solo lo usan los módulos genéricos de documentos/PDF con plantillas. El RIDE ya no usa Carbone.
+  carboneApi: optionalEnv('CARBONE_API', ''),
 
   // PDF Render Configuration (optional with sensible defaults)
   pdfRender: {

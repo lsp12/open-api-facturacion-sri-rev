@@ -79,3 +79,4 @@ skills-lock.json
 .jcbv-memory
 .agent-skills
 AGENTS.md
+!.env.docker.example

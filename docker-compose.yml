@@ -1,120 +1,89 @@
 # =================================================
-# Docker Compose - Open API Facturación SRI (Development)
+# Docker Compose - Open API Facturación SRI (por defecto)
 # =================================================
-# Usage: docker compose up -d --build
+# Solo dos servicios: PostgreSQL + API. SIN Redis ni Carbone (REDIS_ENABLED=false).
+# El RIDE (PDF) se genera dentro de la API con pdfmake.
 #
-# This file reads from .env.docker for configuration.
-# Copy .env.docker.example to .env.docker and customize.
+# Uso:
+#   1. cp .env.docker.example .env.docker   y completa los valores marcados CAMBIAR
+#   2. docker compose --env-file .env.docker up -d --build
+#      (--env-file es necesario: Compose solo lee ".env" para interpolar variables)
+#   3. Swagger en http://localhost:3001/api
+#
+# Para alta demanda o varias réplicas con Redis/Carbone: docker-compose.redis-carbone.yml
 
 services:
-  # ─── Carbone.io (Generación de PDFs) ───
-  carbone:
-    image: carbone/carbone-ee:latest
-    container_name: open-api-carbone
+  db:
+    image: postgres:18-alpine
+    container_name: sri-db
     restart: unless-stopped
     environment:
-      - CARBONE_EE_STUDIO=true
-    ports:
-      - '${CARBONE_PORT:-4000}:4000'
+      POSTGRES_DB: ${DB_NAME:-db_sri}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env.docker}
+      TZ: America/Guayaquil
     volumes:
-      - ${HOST_TEMPLATES_PATH:-../templates}:/app/template
+      # PostgreSQL 18+: el volumen va en /var/lib/postgresql (no en .../data)
+      - pgdata:/var/lib/postgresql
+      # Se ejecuta solo la primera vez, cuando el volumen está vacío
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    # Sin "ports": la base solo es accesible desde la red interna del compose
     healthcheck:
-      test: ['CMD-SHELL', 'bash -c "echo > /dev/tcp/localhost/4000"']
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
-    logging:
-      driver: 'json-file'
-      options:
-        max-size: '5m'
-        max-file: '2'
-
-  # ─── Redis (BullMQ + Cache) ───
-  redis:
-    image: redis:7-alpine
-    container_name: open-api-redis
-    restart: unless-stopped
-    command: >
-      /bin/sh -c '
-      if [ -n "${REDIS_PASSWORD:-}" ]; then
-        exec redis-server --requirepass "${REDIS_PASSWORD}" --maxmemory 256mb --maxmemory-policy noeviction --appendonly yes
-      else
-        exec redis-server --maxmemory 256mb --maxmemory-policy noeviction --appendonly yes
-      fi
-      '
-    ports:
-      - '${REDIS_PORT:-6379}:6379'
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-db_sri}']
       interval: 10s
       timeout: 5s
-      retries: 3
+      retries: 5
+      start_period: 20s
     logging:
-      driver: 'json-file'
+      driver: json-file
       options:
         max-size: '5m'
         max-file: '2'
 
-  # ─── Open API Facturación SRI ───
-  open-api-facturacion-sri:
+  api:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: open-api-facturacion-sri
+    image: open-api-facturacion-sri:local
+    container_name: sri-api
     restart: unless-stopped
     env_file:
       - .env.docker
     environment:
-      # BUG-06/11: Conectar a Redis dentro del compose network
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
-      # Carbone API dentro del compose network
-      CARBONE_API: http://carbone:4000
-
-    # Port mapping
+      NODE_ENV: production
+      REDIS_ENABLED: 'false'
+      SRI_EMISION_ASYNC: 'false'
+      # Healthcheck y llamadas servidor a servidor (PuntoMesa) no envían Origin; la API se protege con JWT
+      CORS_ALLOW_NO_ORIGIN: 'true'
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-db_sri}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+      TEMPLATES_DIR: /data/templates
+      PDFS_DIR: /data/pdfs
+      CERTS_DIR: /data/certs
+      XMLS_DIR: /data/xmls
     ports:
       - '${PORT:-3001}:3001'
-
-    # Volume mounts for persistent data
     volumes:
-      - ${HOST_TEMPLATES_PATH:-../templates}:/data/templates
-      - ${HOST_PDFS_PATH:-../pdfs}:/data/pdfs
-      - ${HOST_CERTS_PATH:-../certs}:/data/certs
-      - ${HOST_XMLS_PATH:-../xmls}:/data/xmls
-
+      # XML firmados/autorizados y PDFs: son registros fiscales, deben persistir
+      - sri_data:/data
     depends_on:
-      redis:
+      db:
         condition: service_healthy
-      carbone:
-        condition: service_healthy
-
-    # Health check
     healthcheck:
-      test:
-        [
-          'CMD',
-          'wget',
-          '--no-verbose',
-          '--tries=1',
-          '--spider',
-          'http://localhost:3001/status',
-        ]
+      test: ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://localhost:3001/status']
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 15s
-
-    # Logging
+      start_period: 20s
     logging:
-      driver: 'json-file'
+      driver: json-file
       options:
         max-size: '10m'
         max-file: '3'
 
 volumes:
-  redis_data:
-    driver: local
+  pgdata:
+  sri_data:

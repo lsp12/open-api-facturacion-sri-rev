@@ -5,7 +5,10 @@
 # -----------------------------
 # Stage 1: Build
 # -----------------------------
-FROM node:22-alpine AS builder
+# Versión de Node (LTS). Cámbiala con: docker build --build-arg NODE_VERSION=24 .
+ARG NODE_VERSION=26
+
+FROM node:${NODE_VERSION}-alpine AS builder
 
 # Set working directory
 WORKDIR /app
@@ -28,7 +31,7 @@ RUN npm prune --production
 # -----------------------------
 # Stage 2: Production
 # -----------------------------
-FROM node:22-alpine AS production
+FROM node:${NODE_VERSION}-alpine AS production
 
 # Set environment to production
 ENV NODE_ENV=production
@@ -60,7 +63,8 @@ RUN addgroup -g 1001 -S appgroup && \
 
 # Copy entrypoint script (fixes bind-mount permissions then drops to appuser)
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
-RUN chmod +x /app/docker-entrypoint.sh
+# sed: tolera checkouts de Windows con CRLF, que rompen el script en Alpine
+RUN sed -i 's/\r$//' /app/docker-entrypoint.sh && chmod +x /app/docker-entrypoint.sh
 
 # Expose the application port
 EXPOSE 3001
