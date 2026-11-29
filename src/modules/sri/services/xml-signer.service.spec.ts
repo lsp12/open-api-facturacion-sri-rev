@@ -74,7 +74,7 @@ jest.mock('xml-core', () => ({
   setNodeDependencies: jest.fn(),
 }));
 
-jest.mock('xmldom', () => {
+jest.mock('@xmldom/xmldom', () => {
   const mockElement = {
     hasAttribute: jest.fn(() => true),
     getAttribute: jest.fn((attr: string) => (attr === 'Id' ? 'comprobante' : '')),
@@ -376,7 +376,7 @@ describe('XmlSignerService', () => {
       fs.existsSync.mockReturnValue(true);
       fs.readFileSync.mockReturnValue(Buffer.from('fake-p12'));
 
-      const xmldom = require('xmldom');
+      const xmldom = require('@xmldom/xmldom');
       xmldom.DOMParser.mockImplementationOnce(() => ({
         parseFromString: jest.fn(() => ({ documentElement: null })),
       }));
